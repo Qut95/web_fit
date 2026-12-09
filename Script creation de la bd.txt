@@ -1,0 +1,93 @@
+-- Table des utilisateurs
+CREATE TABLE utilisateurs (
+    id UUID PRIMARY KEY,
+    pseudo VARCHAR(50) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    cree_le TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table des exercices (liés à un utilisateur spécifique)
+CREATE TABLE exercices (
+    id SERIAL PRIMARY KEY,
+    utilisateur_id UUID REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    nom VARCHAR(100) NOT NULL,
+    description TEXT, -- Optionnel
+    cree_le TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table des entraînements (les programmes créés par les utilisateurs)
+CREATE TABLE entrainements (
+    id SERIAL PRIMARY KEY,
+    utilisateur_id UUID REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    titre VARCHAR(100) NOT NULL,
+    description TEXT, -- Optionnel
+    cree_le TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Table de liaison : Le contenu de l'entraînement
+CREATE TABLE entrainement_exercices (
+    id SERIAL PRIMARY KEY,
+    entrainement_id INT REFERENCES entrainements(id) ON DELETE CASCADE,
+    exercice_id INT REFERENCES exercices(id) ON DELETE CASCADE,
+    ordre INT NOT NULL, -- Pour trier les exercices dans l'entraînement
+    nombre_series INT NOT NULL,
+    repetitions VARCHAR(50) NOT NULL, -- VARCHAR permet de stocker "12" ou "12,10,8"
+    poids_kg DECIMAL(5,2), -- Optionnel, pour la charge visée
+    repos_secondes INT NOT NULL,
+    UNIQUE (entrainement_id, ordre), -- Empêche d'avoir deux exercices à la même position
+    difficulte_percue INT CHECK (difficulte_percue >= 1 AND difficulte_percue <= 10)
+);
+
+Nouvelle Bd en ligne est la suivante:
+
+-- Schéma déduit des requêtes de server.js.
+-- À exécuter dans l'éditeur SQL de Neon.
+-- Important : les identifiants utilisateur sont en TEXT (les uid Firebase ne sont pas des UUID).
+
+CREATE TABLE IF NOT EXISTS utilisateurs (
+  id      TEXT PRIMARY KEY,
+  pseudo  VARCHAR(50) NOT NULL,
+  email   VARCHAR(255) UNIQUE,
+  cree_le TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS exercices (
+  id             SERIAL PRIMARY KEY,
+  utilisateur_id TEXT NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  nom            VARCHAR(150) NOT NULL,
+  description    TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS entrainements (
+  id             SERIAL PRIMARY KEY,
+  utilisateur_id TEXT NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  titre          VARCHAR(150) NOT NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  cree_le        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS entrainement_exercices (
+  id                SERIAL PRIMARY KEY,
+  entrainement_id   INTEGER NOT NULL REFERENCES entrainements(id) ON DELETE CASCADE,
+  exercice_id       INTEGER NOT NULL REFERENCES exercices(id) ON DELETE CASCADE,
+  ordre             INTEGER NOT NULL,
+  nombre_series     INTEGER NOT NULL DEFAULT 1,
+  repetitions       VARCHAR(50) NOT NULL DEFAULT '10',
+  poids_kg          DOUBLE PRECISION,
+  repos_secondes    INTEGER NOT NULL DEFAULT 0,
+  difficulte_percue INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS historique_sessions (
+  id             SERIAL PRIMARY KEY,
+  utilisateur_id TEXT NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  titre          VARCHAR(150) NOT NULL,
+  duree_secondes INTEGER NOT NULL DEFAULT 0,
+  details        JSONB NOT NULL DEFAULT '[]',
+  date_seance    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_exercices_utilisateur   ON exercices(utilisateur_id);
+CREATE INDEX IF NOT EXISTS idx_entrainements_utilisateur ON entrainements(utilisateur_id);
+CREATE INDEX IF NOT EXISTS idx_ee_entrainement         ON entrainement_exercices(entrainement_id);
+CREATE INDEX IF NOT EXISTS idx_historique_utilisateur  ON historique_sessions(utilisateur_id, date_seance DESC);
