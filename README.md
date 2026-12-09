@@ -1,5 +1,7 @@
 # Projet Fit
 
+![CI](https://github.com/Qut95/web_fit/actions/workflows/ci.yml/badge.svg)
+
 Application web de suivi d'entraînements de musculation. On crée ses séances types, on les lance avec un chronomètre et un minuteur de repos, puis on retrouve ses performances dans un historique avec calendrier.
 
 L'interface est pensée mobile d'abord (navigation en bas de l'écran) et propose un thème clair et un thème sombre.
@@ -21,6 +23,8 @@ L'interface est pensée mobile d'abord (navigation en bas de l'écran) et propos
 | Authentification | Firebase Authentication |
 | Backend | Node.js, Express |
 | Base de données | PostgreSQL |
+| Conteneurisation | Docker, Docker Compose, Nginx |
+| CI | GitHub Actions (lint, build, build des images Docker) |
 | Hébergement | Cloudflare (frontend), Render (API), Neon (base) |
 
 Le backend vérifie à chaque requête le jeton Firebase de l'utilisateur (bibliothèque `jose`). L'identité de l'utilisateur provient uniquement de ce jeton, et chaque requête SQL filtre sur l'identifiant de l'utilisateur connecté.
@@ -29,10 +33,18 @@ Le backend vérifie à chaque requête le jeton Firebase de l'utilisateur (bibli
 
 ```
 .
+├── .github/
+│   └── workflows/
+│       └── ci.yml            Pipeline GitHub Actions
 ├── index.html
 ├── package.json
 ├── vite.config.js
+├── eslint.config.js
 ├── wrangler.jsonc            Configuration du déploiement Cloudflare
+├── Dockerfile                Image du frontend (build Vite + Nginx)
+├── nginx.conf                Configuration Nginx (application monopage)
+├── docker-compose.yml        Lance frontend, API et base de données
+├── .env.example              Modèle des variables du frontend
 ├── src/
 │   ├── main.jsx
 │   ├── App.jsx               Navigation, thème, session, historique, paramètres
@@ -46,6 +58,8 @@ Le backend vérifie à chaque requête le jeton Firebase de l'utilisateur (bibli
 │   ├── App.css
 │   └── index.css             Palette, thèmes, éléments de formulaire
 └── Backend/
+    ├── Dockerfile            Image de l'API
+    ├── .env.example          Modèle des variables du backend
     ├── server.js             API Express
     ├── schema.sql            Schéma de la base PostgreSQL
     └── package.json
@@ -55,7 +69,8 @@ Le backend vérifie à chaque requête le jeton Firebase de l'utilisateur (bibli
 
 - Node.js 20 ou plus récent
 - Un projet Firebase (plan gratuit Spark)
-- Une base PostgreSQL (par exemple un projet Neon gratuit)
+- Une base PostgreSQL (par exemple un projet Neon gratuit), ou Docker pour la lancer en local
+- Docker et Docker Compose (optionnel, pour le lancement conteneurisé)
 
 ## Installation en local
 
@@ -83,7 +98,7 @@ cd Backend
 npm install
 ```
 
-Créer un fichier `Backend/.env` :
+Copier `Backend/.env.example` vers `Backend/.env` et renseigner les valeurs :
 
 ```env
 DATABASE_URL=postgresql://utilisateur:motdepasse@hote:5432/base
@@ -108,7 +123,7 @@ Le serveur répond sur `http://localhost:3000`. La route `GET /health` permet de
 npm install
 ```
 
-Créer un fichier `.env` :
+Copier `.env.example` vers `.env` et renseigner les valeurs :
 
 ```env
 VITE_API_URL=http://localhost:3000
@@ -125,6 +140,39 @@ npm run dev
 ```
 
 L'application est disponible sur `http://localhost:5173`. Vite ne relit le fichier `.env` qu'au démarrage : il faut relancer le serveur après toute modification.
+
+## Lancer avec Docker
+
+Docker Compose démarre les trois services d'un coup : le frontend (Nginx), l'API et une base PostgreSQL locale initialisée avec `Backend/schema.sql`.
+
+```bash
+cp .env.example .env   # puis renseigner les variables Firebase
+docker compose up --build
+```
+
+| Service | Adresse |
+| --- | --- |
+| Frontend | http://localhost:8080 |
+| API | http://localhost:3000 (vérification : `/health`) |
+
+Remarques :
+
+- Compose lit le fichier `.env` de la racine pour les variables `VITE_...`, qui sont intégrées au site au moment du build de l'image.
+- La base locale du conteneur utilise l'utilisateur, le mot de passe et la base `fit` : elle est destinée au développement uniquement.
+- `Backend/schema.sql` ne s'exécute qu'à la première création du volume. Pour repartir de zéro : `docker compose down -v`.
+- Ajouter `localhost` aux domaines autorisés de Firebase Authentication si la connexion est refusée.
+
+## Intégration continue
+
+Le workflow `.github/workflows/ci.yml` s'exécute à chaque push sur `main` et à chaque Pull Request :
+
+| Job | Rôle |
+| --- | --- |
+| `frontend` | Installation (`npm ci`), lint ESLint, build Vite |
+| `backend` | Installation, vérification de la syntaxe de `server.js` |
+| `docker` | Construction des deux images Docker (après réussite des jobs précédents) |
+
+Le badge en haut de ce fichier indique l'état de la dernière exécution sur `main`.
 
 ## Variables d'environnement
 
@@ -147,7 +195,7 @@ L'application est disponible sur `http://localhost:5173`. Vite ne relit le fichi
 | `VITE_FIREBASE_PROJECT_ID` | Identifiant du projet Firebase |
 | `VITE_FIREBASE_APP_ID` | Identifiant de l'application web Firebase |
 
-Les variables `VITE_...` sont intégrées au site au moment du build : elles ne sont pas secrètes et ne doivent contenir aucun mot de passe. Les fichiers `.env` ne doivent jamais être envoyés sur Git.
+Les variables `VITE_...` sont intégrées au site au moment du build : elles ne sont pas secrètes et ne doivent contenir aucun mot de passe. Les fichiers `.env` ne doivent jamais être envoyés sur Git ; seuls les fichiers `.env.example` (sans valeurs sensibles) sont versionnés.
 
 ## API
 
@@ -200,7 +248,7 @@ Créer un projet relié au dépôt GitHub :
 | Deploy command | `npx wrangler deploy` |
 | Root directory | `/` |
 
-Le fichier `wrangler.jsonc` à la racine indique le dossier à publier :
+Le fichier `wrangler.jsonc` à la racine indique le dossier à publier. Le bloc `previews` est nécessaire pour que Cloudflare puisse construire une préversion des branches et Pull Requests :
 
 ```json
 {
@@ -209,7 +257,8 @@ Le fichier `wrangler.jsonc` à la racine indique le dossier à publier :
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "previews": {}
 }
 ```
 
@@ -220,7 +269,7 @@ Les variables `VITE_...` doivent être déclarées comme **variables de build**,
 Ajouter l'adresse du site publié à `CORS_ORIGINS` sur Render, sans `/` final :
 
 ```
-http://localhost:5173,https://web-fit.muscu.workers.dev/
+http://localhost:5173,https://web-fit.muscu.workers.dev
 ```
 
 ## Sécurité
