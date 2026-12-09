@@ -6,7 +6,7 @@ import { apiFetch } from './api';
 import { chargerSeance, effacerSeance } from './seanceStorage';
 import Icon from './Icon';
 import SeanceEnCours from './SeanceEnCours';
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
 function PageEntrainement({ user }) {
     const [afficherAjout, setAfficherAjout] = useState(false);

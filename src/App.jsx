@@ -104,10 +104,10 @@ function PageHistorique({ isVisible }) {
       ) : (
         <div className="historique-list">
           {historique.map((session) => {
-            let details = [];
+            let details;
             try {
               details = typeof session.details === 'string' ? JSON.parse(session.details) : (session.details || []);
-            } catch (e) {
+            } catch {
               details = [];
             }
 
