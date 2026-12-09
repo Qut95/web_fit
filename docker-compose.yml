@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fit
+      POSTGRES_PASSWORD: fit
+      POSTGRES_DB: fit
+    volumes:
+      - ./Backend/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fit -d fit"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./Backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://fit:fit@db:5432/fit
+      FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID}
+      CORS_ORIGINS: http://localhost:8080
+      PORT: 3000
+    ports:
+      - "3000:3000"
+
+  web:
+    build:
+      context: .
+      args:
+        VITE_API_URL: http://localhost:3000
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID}
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:
